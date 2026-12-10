@@ -639,9 +639,6 @@ input[type="text"]::placeholder { color: #5a637a; }
 }
 
 .tile-nome {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
   background: rgba(11, 13, 20, 0.82);
   backdrop-filter: blur(6px);
   border: 1px solid var(--borda);
@@ -651,6 +648,10 @@ input[type="text"]::placeholder { color: #5a637a; }
   padding: 4px 13px;
   border-radius: 999px;
   pointer-events: none;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* uma transmissão só: ocupa tudo */
@@ -687,7 +688,7 @@ input[type="text"]::placeholder { color: #5a637a; }
   border-color: var(--menta);
   transform: scale(1.02);
 }
-.area-tiles.foco .tile.miniatura .tile-nome { left: 8px; bottom: 8px; }
+.area-tiles.foco .tile.miniatura .tile-barra { left: 8px; bottom: 8px; }
 
 /* botões de troca de layout */
 .botoes-layout {
@@ -1281,17 +1282,26 @@ input[type="text"]::placeholder { color: #5a637a; }
   pointer-events: auto;
 }
 
-/* nome e volume de cada quadro só aparecem ao passar o mouse nele */
-.tile-nome {
+/* Barra de cada quadro (nome, volume e tela cheia): fica DENTRO da imagem, no
+   canto inferior esquerdo, e só aparece ao passar o mouse no quadro. A posição
+   exata vem do posicionarBarra() (renderer.js), que acompanha a imagem e desvia
+   dos botões do palco; os valores abaixo são só o ponto de partida. */
+.tile-barra {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
   opacity: 0;
   transition: opacity 0.2s;
+  z-index: 3;
+  pointer-events: none; /* não atrapalha cliques no vídeo; os controles reativam abaixo */
 }
-.tile:hover .tile-nome { opacity: 1; }
+.tile:hover .tile-barra { opacity: 1; }
 
 .tile-controles {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1299,15 +1309,47 @@ input[type="text"]::placeholder { color: #5a637a; }
   backdrop-filter: blur(6px);
   border: 1px solid var(--borda);
   border-radius: 999px;
-  padding: 6px 12px;
+  padding: 4px 6px 4px 12px;
   color: var(--texto-suave);
   font-size: 14px;
-  opacity: 0;
-  transition: opacity 0.2s;
-  z-index: 3;
+  pointer-events: auto;
+  flex-shrink: 0;
 }
-.tile:hover .tile-controles { opacity: 1; }
 .tile.miniatura .tile-controles { display: none; }
+
+/* botão redondo de tela cheia */
+.tile-botao {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--texto);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.tile-botao:hover { background: var(--menta); color: #04140d; }
+.tile-botao .icone-sair-cheia { display: none; }
+
+/* ---------- uma transmissão em TELA CHEIA ---------- */
+.tile:fullscreen { background: #000; }
+.tile:fullscreen video {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain; /* a imagem inteira aparece, sem cortar nem esticar */
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.tile:fullscreen .tile-barra { left: 24px; bottom: 24px; opacity: 0; }
+.tile:fullscreen.mexendo .tile-barra { opacity: 1; }
+.tile:fullscreen:not(.mexendo) { cursor: none; } /* mouse parado: some o ponteiro */
+.tile:fullscreen .tile-botao .icone-abrir-cheia { display: none; }
+.tile:fullscreen .tile-botao .icone-sair-cheia { display: block; }
 .tile-controles input[type="range"] {
   width: 110px;
   accent-color: var(--menta);

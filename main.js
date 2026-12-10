@@ -108,10 +108,11 @@ function criarBandeja() {
 }
 
 app.whenReady().then(() => {
-  // Permite automaticamente o uso de microfone e captura de tela
-  // (sem isso, o Chromium bloquearia os pedidos silenciosamente)
+  // Permite automaticamente o uso de microfone, captura de tela e tela cheia
+  // (sem isso, o Chromium bloquearia os pedidos silenciosamente — era por
+  // isso que os dois cliques no vídeo não abriam a tela cheia)
   session.defaultSession.setPermissionRequestHandler((webContents, permissao, responder) => {
-    const permitidas = ['media', 'display-capture', 'clipboard-sanitized-write']
+    const permitidas = ['media', 'display-capture', 'clipboard-sanitized-write', 'fullscreen']
     responder(permitidas.includes(permissao))
   })
 

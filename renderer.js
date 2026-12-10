@@ -2069,22 +2069,41 @@ function adicionarTransmissao(id, nome, stream, propria) {
     video.setSinkId(prefSaida()).catch(() => { /* saída não existe mais: usa a padrão */ })
   }
   video.title = 'Clique duas vezes para tela cheia'
-  video.addEventListener('dblclick', () => {
-    if (document.fullscreenElement) document.exitFullscreen()
-    else video.requestFullscreen().catch(() => { /* ignora */ })
-  })
+  video.addEventListener('dblclick', () => alternarTelaCheia(quadro))
 
   const etiqueta = document.createElement('span')
   etiqueta.className = 'tile-nome'
   etiqueta.textContent = propria ? 'Você' : nome
 
+  // Barra do quadro, no canto inferior ESQUERDO: nome, volume e tela cheia.
+  // (O canto direito é dos botões de compartilhar e sair — antes o volume
+  // ficava lá e acabava escondido embaixo deles.)
+  const barra = document.createElement('div')
+  barra.className = 'tile-barra'
+  barra.appendChild(etiqueta)
+
   quadro.appendChild(video)
-  quadro.appendChild(etiqueta)
+  quadro.appendChild(barra)
+
+  // Na tela cheia o mouse fica sempre "em cima" do quadro: a barra (e o
+  // ponteiro) só aparecem enquanto o mouse se mexe, e somem 2,5 s depois
+  let relogioBarra = null
+  let posicaoPedida = false
+  quadro.addEventListener('mousemove', () => {
+    // Reposiciona a barra no máximo uma vez por quadro de tela
+    if (!posicaoPedida) {
+      posicaoPedida = true
+      requestAnimationFrame(() => { posicaoPedida = false; posicionarBarra(quadro) })
+    }
+    quadro.classList.add('mexendo')
+    clearTimeout(relogioBarra)
+    relogioBarra = setTimeout(() => quadro.classList.remove('mexendo'), 2500)
+  })
 
   // Controle de volume desta transmissão (só para mim, separado das vozes)
+  const controles = document.createElement('div')
+  controles.className = 'tile-controles'
   if (!propria) {
-    const controles = document.createElement('div')
-    controles.className = 'tile-controles'
     if (stream.getAudioTracks().length) {
       controles.innerHTML =
         '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">' +
@@ -2105,12 +2124,28 @@ function adicionarTransmissao(id, nome, stream, propria) {
       controles.appendChild(controle)
       controles.appendChild(valor)
     } else {
-      controles.textContent = 'Transmissão sem som'
+      const aviso = document.createElement('span')
+      aviso.textContent = 'Sem som'
+      controles.appendChild(aviso)
     }
-    controles.addEventListener('click', (e) => e.stopPropagation())
-    controles.addEventListener('dblclick', (e) => e.stopPropagation())
-    quadro.appendChild(controles)
   }
+
+  // Botão de tela cheia: abre SÓ esta transmissão no monitor inteiro
+  const botaoCheia = document.createElement('button')
+  botaoCheia.type = 'button'
+  botaoCheia.className = 'tile-botao'
+  botaoCheia.title = 'Tela cheia (ou dois cliques no vídeo). Esc para sair.'
+  botaoCheia.innerHTML =
+    '<svg class="icone-abrir-cheia" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">' +
+    '<path fill="currentColor" d="M5 5h6v2H7v4H5V5zm8 0h6v6h-2V7h-4V5zM5 13h2v4h4v2H5v-6zm12 0h2v6h-6v-2h4v-4z"/></svg>' +
+    '<svg class="icone-sair-cheia" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">' +
+    '<path fill="currentColor" d="M9 5h2v6H5V9h4V5zm4 0h2v4h4v2h-6V5zM5 13h6v6H9v-4H5v-2zm8 0h6v2h-4v4h-2v-6z"/></svg>'
+  botaoCheia.addEventListener('click', () => alternarTelaCheia(quadro))
+  controles.appendChild(botaoCheia)
+
+  controles.addEventListener('click', (e) => e.stopPropagation())
+  controles.addEventListener('dblclick', (e) => e.stopPropagation())
+  barra.appendChild(controles)
 
   // No modo Foco, clicar na tela pequena traz ela para a frente
   quadro.addEventListener('click', () => {
@@ -2127,6 +2162,62 @@ function adicionarTransmissao(id, nome, stream, propria) {
   if (estado.transmissoes.size === 1) estado.focoId = id
   renderizarPalco()
   renderizarParticipantes()
+}
+
+// Coloca a barra do quadro (nome, volume, tela cheia) DENTRO da imagem do
+// vídeo, no canto inferior esquerdo, como num player. Se ali ela ficaria
+// embaixo dos botões do palco (compartilhar/sair ou troca de layout), tenta
+// os outros cantos da imagem, nesta ordem: alto-esquerda, alto-direita.
+function posicionarBarra(quadro) {
+  const video = quadro.querySelector('video')
+  const barra = quadro.querySelector('.tile-barra')
+  if (!video || !barra) return
+
+  // Em tela cheia vale a posição fixa do CSS (canto do monitor)
+  if (document.fullscreenElement === quadro) {
+    barra.style.cssText = ''
+    return
+  }
+
+  const q = quadro.getBoundingClientRect()
+  const v = video.getBoundingClientRect()
+  if (!v.width || !v.height) return
+  const margem = 12
+  barra.style.maxWidth = Math.max(60, v.width - 2 * margem) + 'px'
+
+  const esquerda = (v.left - q.left + margem) + 'px'
+  const direita = (q.right - v.right + margem) + 'px'
+  const alto = (v.top - q.top + margem) + 'px'
+  const baixo = (q.bottom - v.bottom + margem) + 'px'
+  const cantos = [
+    { left: esquerda, right: 'auto', top: 'auto', bottom: baixo },
+    { left: esquerda, right: 'auto', top: alto, bottom: 'auto' },
+    { left: 'auto', right: direita, top: alto, bottom: 'auto' }
+  ]
+  const obstaculos = ['acoes-palco', 'botoes-layout']
+    .map((id) => $(id).getBoundingClientRect())
+    .filter((o) => o.width > 0)
+  const cruza = (a, o) => a.left < o.right && o.left < a.right && a.top < o.bottom && o.top < a.bottom
+
+  for (const canto of cantos) {
+    Object.assign(barra.style, canto)
+    const ocupado = barra.getBoundingClientRect()
+    if (!obstaculos.some((o) => cruza(ocupado, o))) return
+  }
+  Object.assign(barra.style, cantos[0]) // nenhum canto livre: fica no padrão
+}
+
+// Abre (ou fecha) UMA transmissão em tela cheia. Vai o quadro inteiro, não só
+// o vídeo, para o volume e o botão de sair continuarem à mão.
+function alternarTelaCheia(quadro) {
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => { /* ignora */ })
+    return
+  }
+  quadro.requestFullscreen().catch((erro) => {
+    console.log('Tela cheia recusada:', erro.name, erro.message)
+    avisar('Não consegui abrir em tela cheia.', 'erro')
+  })
 }
 
 function removerTransmissao(id, silencioso = false) {
@@ -2162,12 +2253,23 @@ function renderizarPalco() {
     if (quantas >= 2 && estado.layout === 'foco') {
       transmissao.tile.classList.add(id === estado.focoId ? 'principal' : 'miniatura')
     }
-    area.appendChild(transmissao.tile)
+    // Só coloca no palco quem ainda não está lá: mexer num quadro que está em
+    // tela cheia (ex.: outra pessoa começou a transmitir) tiraria da tela cheia
+    if (transmissao.tile.parentNode !== area) area.appendChild(transmissao.tile)
   }
 
   $('layout-dividida').classList.toggle('ativa', estado.layout === 'dividida')
   $('layout-foco').classList.toggle('ativa', estado.layout === 'foco')
+
+  // O tamanho dos quadros pode ter mudado: reposiciona as barras
+  requestAnimationFrame(() => {
+    for (const [, transmissao] of estado.transmissoes) posicionarBarra(transmissao.tile)
+  })
 }
+
+document.addEventListener('fullscreenchange', () => {
+  for (const [, transmissao] of estado.transmissoes) posicionarBarra(transmissao.tile)
+})
 
 // Durante uma transmissão os controles ficam escondidos e só aparecem
 // quando o mouse se mexe sobre o palco (somem de novo após 2,5 s parado)
